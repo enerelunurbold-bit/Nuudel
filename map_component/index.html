@@ -1,0 +1,43 @@
+<!DOCTYPE html><html lang="mn"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#35543b;background:linear-gradient(145deg,#fff2d1,#dfc18e);border:3px double #936130;border-radius:16px}svg{display:block;width:100%;height:auto;max-height:390px}path,rect.province{stroke:#795b36;stroke-width:1.2;stroke-linejoin:round;cursor:pointer;transition:filter .15s}path:hover,rect.province:hover,path:focus,rect.province:focus{filter:brightness(1.13);stroke:#594524;stroke-width:2.5;outline:none}text{font-size:11px;font-weight:bold;fill:#334631;pointer-events:none;text-anchor:middle;paint-order:stroke;stroke:#fff7e4;stroke-width:2px;stroke-linejoin:round}.chosen{stroke:#654821!important;stroke-width:3!important}.label{font-size:12px}.legend{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;font-size:12px;margin:4px 0 10px}.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
+</style></head><body><svg id="map" viewBox="0 0 760 370" role="group" aria-label="Монголын аймгууд"></svg><div class="legend" id="legend"></div><script>
+// NUUDEL bilingual display. Keep the original DOM strings so switching back restores them.
+let uiLanguage='mn', uiDict={}, uiRegex=null;
+const originalText=new WeakMap(), originalAttrs=new WeakMap();
+const escapeRx=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function uiTranslate(s){if(uiLanguage!=='en'||!uiRegex||!/[А-Яа-яЁёӨөҮү]/.test(s))return s;return s.replace(uiRegex,(m)=>uiDict[m]??m);}
+function localizeDOM(){
+ if(!document.body)return;
+ observer.disconnect();
+ const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+ for(let n=walk.nextNode();n;n=walk.nextNode()){
+  if(['SCRIPT','STYLE'].includes(n.parentElement?.tagName))continue;
+  const record=originalText.get(n);const source=record&&record.shown===n.nodeValue?record.source:n.nodeValue;
+  const shown=uiTranslate(source);if(n.nodeValue!==shown)n.nodeValue=shown;originalText.set(n,{source,shown});
+ }
+ for(const n of document.querySelectorAll('[aria-label],[title],[alt],[placeholder]')){
+  let data=originalAttrs.get(n)||{};
+  for(const k of ['aria-label','title','alt','placeholder'])if(n.hasAttribute(k)){
+   const now=n.getAttribute(k),rec=data[k],source=rec&&rec.shown===now?rec.source:now,shown=uiTranslate(source);
+   if(now!==shown)n.setAttribute(k,shown);data[k]={source,shown};
+  }
+  originalAttrs.set(n,data);
+ }
+ observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','alt','placeholder']});
+}
+const observer=new MutationObserver(localizeDOM);
+window.addEventListener('message',e=>{
+ if(e.source!==parent||e.data?.type!=='streamlit:render')return;
+ const args=e.data.args||{};uiLanguage=args.lang==='en'?'en':'mn';document.documentElement.lang=uiLanguage;
+ if(args.translations&&!uiRegex){uiDict=args.translations;const terms=Object.keys(uiDict).sort((a,b)=>b.length-a.length).map(escapeRx);if(terms.length)uiRegex=new RegExp('(?<![А-Яа-яЁёӨөҮү])(?:'+terms.join('|')+')(?![А-Яа-яЁёӨөҮү])','gu');}
+ queueMicrotask(localizeDOM);
+},true);
+observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','alt','placeholder']});
+</script>
+<script>
+const send=(type,data={})=>parent.postMessage({isStreamlitMessage:true,type,...data},'*');
+const NS='http://www.w3.org/2000/svg';const el=(tag,attrs)=>{const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n};
+let counter=0;function pick(p){send('streamlit:setComponentValue',{value:{province:p,nonce:Date.now().toString()+'-'+(++counter)},dataType:'json'})}
+function render(a){const svg=document.getElementById('map');svg.replaceChildren();const labels=[],dots=[];for(const p of a.provinces){const node=el(p.path?'path':'rect',p.path?{d:p.path,fill:p.color,'fill-rule':'evenodd'}:{x:p.x,y:p.y,width:p.w,height:p.h,rx:8,fill:p.color,class:'province'});if(p.name===a.selected)node.classList.add('chosen');node.setAttribute('tabindex',p.disabled?'-1':'0');node.setAttribute('role','button');node.setAttribute('aria-disabled',String(!!p.disabled));node.setAttribute('aria-label',p.name);const title=el('title',{});title.textContent=p.name;node.append(title);node.onclick=()=>{if(!p.disabled)pick(p.name)};node.onkeydown=e=>{if(!p.disabled&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(p.name)}};svg.append(node);const label=el('text',{x:p.cx,y:p.cy,'dominant-baseline':'middle'});label.textContent=p.name;if(!p.small)labels.push(label);else if(!p.disabled){const dot=el('circle',{cx:p.cx,cy:p.cy,r:5,fill:p.color,stroke:'#68451e','stroke-width':1.5,tabindex:0,role:'button','aria-label':p.name});dot.append(title.cloneNode(true));dot.onclick=()=>pick(p.name);dot.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(p.name)}};dots.push(dot)}}for(const d of dots)svg.append(d);for(const l of labels)svg.append(l);const legend=document.getElementById('legend');legend.replaceChildren();for(const [name,color] of [['Одоо байгаа','#dc9551'],['Төрсөн нутаг','#76b9ca'],['Аялсан','#a9cc81'],['Аялаагүй','#e9d6a2'],['Улаанбаатар','#b4a99b']]){const s=document.createElement('span'),d=document.createElement('i');d.className='dot';d.style.background=color;s.append(d,document.createTextNode(name));legend.append(s)}requestAnimationFrame(()=>send('streamlit:setFrameHeight',{height:document.body.scrollHeight+4}))}
+window.addEventListener('message',e=>{if(e.source===parent&&e.data.type==='streamlit:render')render(e.data.args)});window.addEventListener('resize',()=>send('streamlit:setFrameHeight',{height:document.body.scrollHeight+4}));send('streamlit:componentReady',{apiVersion:1});send('streamlit:setFrameHeight',{height:400});
+</script></body></html>
